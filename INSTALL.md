@@ -6,9 +6,10 @@ cliente MCP.
 
 ## Pré-requisitos
 
-- **Windows** (o bridge depende de ConPTY; não há suporte a Linux/macOS).
-- **Python 3.11**.
-- **pywinpty** (driver de PTY usado para dirigir a TUI).
+- **Windows** ou **Linux** (ConPTY no Windows, pty POSIX no Linux).
+- **Python 3.11** ou mais novo.
+- **pywinpty** no Windows ou **ptyprocess** no Linux (driver de PTY usado para
+  dirigir a TUI). No Linux, veja a seção *Linux* do README.
 - **Freebuff CLI** instalado e **logado** na máquina. O caminho procurado é
   `%USERPROFILE%\.config\manicode\freebuff.exe`, com fallback para um
   `freebuff` no `PATH`; o login pode ser conferido no próprio TUI.

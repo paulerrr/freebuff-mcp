@@ -13,7 +13,7 @@ it. OMP loads it from `~/.omp/agent/managed-skills/freebuff-mcp-default-coder/SK
 
 Hand the block below to any agent that can run shell commands and edit your
 harness' MCP config. It installs the bridge, registers it, and proves it works —
-Windows only, and the Freebuff CLI must already be installed and logged in
+The prompt targets Windows (Linux setup is under [Linux](#linux)), and the Freebuff CLI must already be installed and logged in
 (`npm i -g freebuff`, then `freebuff login`).
 
 ```text
@@ -73,8 +73,9 @@ exactly as shipped.
 
 How the bridge works:
 
-1. Spawns the Freebuff binary inside a ConPTY (`pywinpty`), because the CLI falls
-   back to `CON` and would otherwise steal a console.
+1. Spawns the Freebuff binary inside a pseudo-terminal: a ConPTY (`pywinpty`) on
+   Windows, because the CLI falls back to `CON` and would otherwise steal a
+   console; a POSIX pty (`ptyprocess`) on Linux.
 2. Waits for the composer (`Enter a coding task or / for commands`), types the
    prompt in small chunks, and presses Enter.
 3. Discovers the session folder Freebuff writes to
@@ -147,6 +148,21 @@ Registered in `~/.omp/agent/mcp.json`:
 `timeout` is the client-side MCP request timeout in milliseconds, so it is `0`
 (disabled): a Freebuff run lasts minutes, and `freebuff_run` enforces its own
 `timeout_seconds` (default 900).
+
+### Linux
+
+Verified with Freebuff 0.2.39 (`linux-x64`) and Python 3.14. The only
+dependency is `ptyprocess`; the binary is found at `~/.config/manicode/freebuff`
+or as `freebuff` on `PATH`, and the API key for the model catalog is read from
+`~/.config/manicode/credentials.json` (on Windows it comes from the Credential
+Manager).
+
+```
+git clone https://github.com/dilneiss/freebuff-mcp.git ~/freebuff-mcp
+python3 -m venv ~/freebuff-mcp/.venv
+~/freebuff-mcp/.venv/bin/pip install ptyprocess
+claude mcp add freebuff -- ~/freebuff-mcp/.venv/bin/python ~/freebuff-mcp/server.py
+```
 
 Environment overrides: `FREEBUFF_EXE` (binary path), `FREEBUFF_CONFIG_DIR`
 (default `%USERPROFILE%\.config\manicode`).

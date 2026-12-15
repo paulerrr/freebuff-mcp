@@ -2,7 +2,8 @@
 """freebuff-mcp — MCP bridge that drives the installed Freebuff CLI.
 
 Freebuff (codebuff-based) ships only a full-screen TUI; it exposes no headless
-prompt mode. This server owns a ConPTY, drives the TUI like a user would
+prompt mode. This server owns a pseudo-terminal (ConPTY on Windows, a POSIX
+pty on Linux/macOS), drives the TUI like a user would
 (type the prompt, press Enter), and reads the authoritative run transcript the
 CLI persists under ~/.config/manicode/projects/<project>/chats/<id>/.
 
@@ -28,7 +29,47 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from winpty import PtyProcess
+if os.name == "nt":
+    from winpty import PtyProcess
+else:
+    import signal
+
+    from ptyprocess import PtyProcessUnicode
+
+
+class PosixPty:
+    """ptyprocess wrapper exposing the subset of winpty.PtyProcess the bridge uses."""
+
+    def __init__(self, argv: list[str], cwd: str, dimensions: tuple[int, int]):
+        env = dict(os.environ)
+        env.setdefault("TERM", "xterm-256color")
+        env.setdefault("COLORTERM", "truecolor")
+        self._proc = PtyProcessUnicode.spawn(argv, cwd=cwd, dimensions=dimensions, env=env)
+        self.pid = self._proc.pid
+
+    def read(self, size: int) -> str:
+        try:
+            return self._proc.read(size)
+        except EOFError:
+            return ""
+
+    def write(self, data: str) -> None:
+        self._proc.write(data)
+
+    @property
+    def exitstatus(self):
+        if self._proc.isalive():
+            return None
+        return self._proc.exitstatus if self._proc.exitstatus is not None else self._proc.signalstatus
+
+    def terminate(self) -> None:
+        self._proc.terminate(force=False)
+
+
+def spawn_pty(argv: list[str], cwd: str, dimensions: tuple[int, int]):
+    if os.name == "nt":
+        return PtyProcess.spawn(argv, cwd=cwd, dimensions=dimensions)
+    return PosixPty(argv, cwd=cwd, dimensions=dimensions)
 
 SERVER_NAME = "freebuff-mcp"
 SERVER_VERSION = "1.1.0"
@@ -200,11 +241,16 @@ def credentials_target() -> str:
 
 
 def api_key() -> str | None:
-    """Bearer used by the CLI: env override, else the Windows Credential Manager."""
+    """Bearer used by the CLI: env override, else the Windows Credential Manager,
+    else (Linux/macOS) the authToken the CLI keeps in credentials.json."""
     env = (os.environ.get("FREEBUFF_API_KEY") or os.environ.get("CODEBUFF_API_KEY") or "").strip()
     if env:
         return env
     if os.name != "nt":
+        creds = read_json(CONFIG_DIR / "credentials.json", {}) or {}
+        for profile in [creds.get("default"), *creds.values(), creds]:
+            if isinstance(profile, dict) and isinstance(profile.get("authToken"), str):
+                return profile["authToken"]
         return None
     try:
         import ctypes
@@ -444,7 +490,7 @@ class FreebuffError(RuntimeError):
 
 
 class TuiSession:
-    """A single Freebuff TUI process driven through a ConPTY."""
+    """A single Freebuff TUI process driven through a pseudo-terminal."""
 
     TYPING_CHUNK = 24
     TYPING_DELAY = 0.012
@@ -455,7 +501,7 @@ class TuiSession:
         self.buffer: list[str] = []
         self.cost_notice: str | None = None
         self._lock = threading.Lock()
-        self.proc = PtyProcess.spawn(
+        self.proc = spawn_pty(
             [freebuff_binary(), *self.argv], cwd=str(cwd), dimensions=(rows, cols)
         )
         self._reader = threading.Thread(target=self._pump, daemon=True)
@@ -578,7 +624,13 @@ class TuiSession:
                 return
             time.sleep(0.2)
         pid = getattr(self.proc, "pid", None)
-        if pid:
+        if pid and os.name != "nt":
+            # ptyprocess makes the child a session leader, so its pid is the group id.
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except OSError:
+                log(f"failed to force-kill freebuff pid {pid}")
+        elif pid:
             try:
                 subprocess.run(
                     ["taskkill", "/F", "/T", "/PID", str(pid)],
@@ -1015,7 +1067,7 @@ TOOLS = [
         "description": (
             "Run one coding prompt through the Freebuff CLI (free agent, real file edits in cwd) and "
             "return the assistant's final answer plus tool usage. Freebuff only ships a TUI, so this "
-            "bridge drives it through a ConPTY and reads the transcript Freebuff persists. Long-running: "
+            "bridge drives it through a pseudo-terminal and reads the transcript Freebuff persists. Long-running: "
             "set timeout_seconds for big tasks."
         ),
         "inputSchema": {
