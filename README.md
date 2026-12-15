@@ -30,7 +30,7 @@ check fails.
 
 2. Code:
    - If `C:\freebuff-mcp\server.py` is absent:
-     `git clone https://github.com/dilneiss/freebuff-mcp.git C:\freebuff-mcp`
+     `git clone https://github.com/paulerrr/freebuff-mcp.git C:\freebuff-mcp`
    - Else: `git -C C:\freebuff-mcp pull --ff-only`
 
 3. Environment (single dependency):
@@ -158,7 +158,7 @@ or as `freebuff` on `PATH`, and the API key for the model catalog is read from
 Manager).
 
 ```
-git clone https://github.com/dilneiss/freebuff-mcp.git ~/freebuff-mcp
+git clone https://github.com/paulerrr/freebuff-mcp.git ~/freebuff-mcp
 python3 -m venv ~/freebuff-mcp/.venv
 ~/freebuff-mcp/.venv/bin/pip install ptyprocess
 claude mcp add freebuff -- ~/freebuff-mcp/.venv/bin/python ~/freebuff-mcp/server.py
